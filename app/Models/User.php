@@ -63,6 +63,8 @@ class User extends Authenticatable
         'personal_website',
         'profile_img',
         'cover_img',
+        'company_signature',
+        'certificate_logo',
         'gender',
     ];
 

@@ -331,6 +331,13 @@ $(function(){
     var internshipId = {{ $internship->id }};
     var isStaff = {{ $isStaff ? 'true' : 'false' }};
 
+    if (window.location.hash === '#ci-students') {
+        var studentsTab = document.getElementById('ci-students-tab');
+        if (studentsTab) {
+            (new bootstrap.Tab(studentsTab)).show();
+        }
+    }
+
     // Applied Students DataTable
     var studentsTable = $('#appliedStudentsTable').DataTable({
         processing: true,

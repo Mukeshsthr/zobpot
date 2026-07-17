@@ -2177,7 +2177,8 @@
                 { data: 'action', name: 'action', orderable: false, searchable: false }
             ],
             order: [[8, 'desc']],
-            pageLength: 10
+            pageLength: 10,
+            scrollX: true
         });
 
         // Initialize other tables

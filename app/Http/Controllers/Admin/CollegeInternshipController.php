@@ -272,6 +272,11 @@ class CollegeInternshipController extends Controller
         $collegeId    = $this->getCollegeId();
         $isStaff      = Auth::guard('college_staff')->check();
 
+        $internship = Internship::find($internshipId);
+        $collegeCertificateAvailable = $internship
+            && (int) $internship->internship_type === 1
+            && (int) $internship->college_complete_sts === 1;
+
         $query = InternshipApplication::with(['user', 'user.college', 'user.college.university', 'assignedStaff'])
             ->join('users', 'tbl_internship_application.user_id', '=', 'users.id')
             ->where('tbl_internship_application.internship_id', $internshipId)
@@ -300,10 +305,23 @@ class CollegeInternshipController extends Controller
                 return '<span class="badge bg-warning text-dark">Assign Pending</span>';
             })
             ->addColumn('checkbox', fn($r) => '<input type="checkbox" class="student-checkbox" value="' . $r->id . '">')
-            ->addColumn('action', function ($r) {
+            ->addColumn('action', function ($r) use ($collegeCertificateAvailable) {
                 $userId = $r->user ? $r->user->id : null;
                 $url = $userId ? url('admin/candidate-profile/' . $userId) : '#';
-                return '<a href="' . $url . '" class="btn btn-sm btn-info" target="_blank"><i class="bx bx-user"></i> View Profile</a>';
+                $buttons = '<div class="d-flex flex-wrap gap-1">'
+                    . '<a href="' . $url . '" class="btn btn-sm btn-info" target="_blank"><i class="bx bx-user"></i> View Profile</a>';
+
+                if ($collegeCertificateAvailable) {
+                    $collegeUrl = route('admin.internship.certificate.preview', [
+                        'applicationId' => $r->id,
+                        'type' => 'college',
+                    ]);
+                    $buttons .= '<a href="' . $collegeUrl . '" class="btn btn-sm btn-warning" target="_blank" title="College Certificate">'
+                        . '<i class="bx bx-certification"></i> College Certificate</a>';
+                }
+
+                $buttons .= '</div>';
+                return $buttons;
             })
             ->rawColumns(['assigned_to', 'checkbox', 'action'])
             ->make(true);

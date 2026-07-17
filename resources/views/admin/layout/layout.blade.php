@@ -513,6 +513,14 @@
                               </a>
                           </li>
                           @endif
+                          @if(auth()->guard('college')->check())
+                          <li class="menu-item" title="Settings" id="CollegeSettings">
+                              <a href="{{ route('admin.college.settings') }}" class="menu-link">
+                                  <i class="menu-icon tf-icons bx bx-cog"></i>
+                                  <div class="text-truncate" data-i18n="Settings">Settings</div>
+                              </a>
+                          </li>
+                          @endif
                       @else
                       @canany(['Dashboard-today_candidates_register_list', 'Dashboard-today_company_register_list',
                           'Dashboard-paid_company', 'Dashboard-paid_candidates', 'Dashboard-free_company_Candidates',
@@ -1119,6 +1127,13 @@
                                               </a>
                                           </li>
                                       @endcan
+                                      @if(auth()->guard('college')->check())
+                                          <li>
+                                              <a class="dropdown-item" href="{{ route('admin.college.settings') }}">
+                                                  <i class="bx bx-cog bx-md me-3"></i><span>Settings</span>
+                                              </a>
+                                          </li>
+                                      @endif
 
                                       <li>
                                           <a class="dropdown-item" href="{{ route('logout') }}"

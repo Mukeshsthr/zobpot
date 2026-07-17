@@ -1063,6 +1063,53 @@
                                                 </div>
                                             </div>
 
+                                            <div class="row">
+                                                <div class="col-lg-6">
+                                                    <div class="main-button-file-upload-box mt-2" style="height: auto; min-height: 180px;">
+                                                        <a class="font-md color-text-paragraph-2 mb-15" href="javascript:void(0);">Authorized Company Signatory <b style="font-weight: 600;">( Signature Image )</b></a>
+                                                        <div class="box-info-profie mt-2">
+                                                            <div class="image-profile">
+                                                                <img id="companySignaturePreview"
+                                                                    src="{{ 
+                                                                        (!empty($user->company_signature) && file_exists(public_path('uploads/profile/'.$user->company_signature)))
+                                                                            ? asset('uploads/profile/'.$user->company_signature)
+                                                                            : asset('assets/imgs/logo/logo1.png')
+                                                                    }}"
+                                                                    alt="Company Signature" style="max-width: 100%; height: 50px; object-fit: contain;">
+                                                            </div>
+                                                            <small class="d-block text-muted mb-1">Recommended Size: 300 x 80 px</small>
+                                                            <a class="btn btn-apply" onclick="$('#company_signature').click()">Upload Signature</a>
+                                                            <a class="btn btn-link" onclick="removeCompanySignature()">Delete</a>
+                                                            <input type="file" name="company_signature" id="company_signature"
+                                                                accept="image/*" style="display: none;">
+                                                            <input type="hidden" name="remove_signature" id="remove_signature" value="0">
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div class="col-lg-6">
+                                                    <div class="main-button-file-upload-box mt-2" style="height: auto; min-height: 180px;">
+                                                        <a class="font-md color-text-paragraph-2 mb-15" href="javascript:void(0);">Certificate Logo <b style="font-weight: 600;">( Company Logo on Certificate )</b></a>
+                                                        <div class="box-info-profie mt-2">
+                                                            <div class="image-profile">
+                                                                <img id="certificateLogoPreview"
+                                                                    src="{{ 
+                                                                        (!empty($user->certificate_logo) && file_exists(public_path('uploads/profile/'.$user->certificate_logo)))
+                                                                            ? asset('uploads/profile/'.$user->certificate_logo)
+                                                                            : asset('assets/imgs/logo/logo1.png')
+                                                                    }}"
+                                                                    alt="Certificate Logo" style="max-width: 100%; height: 60px; object-fit: contain;">
+                                                            </div>
+                                                            <small class="d-block text-muted mb-1">Recommended Size: 150 x 150 px</small>
+                                                            <a class="btn btn-apply" onclick="$('#certificate_logo').click()">Upload Logo</a>
+                                                            <a class="btn btn-link" onclick="removeCertificateLogo()">Delete</a>
+                                                            <input type="file" name="certificate_logo" id="certificate_logo"
+                                                                accept="image/*" style="display: none;">
+                                                            <input type="hidden" name="remove_certificate_logo" id="remove_certificate_logo" value="0">
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
                                             <input type="hidden" name="remove_img" id="remove_img" value="0">
 
                                             <div class="col-lg-6 d-none">
@@ -5477,6 +5524,28 @@
         reader.readAsDataURL(file);
     });
 
+    // Authorized Company Signatory preview
+    document.getElementById('company_signature').addEventListener('change', function (e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (event) {
+            document.getElementById('companySignaturePreview').src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+
+    // Certificate Logo preview
+    document.getElementById('certificate_logo').addEventListener('change', function (e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (event) {
+            document.getElementById('certificateLogoPreview').src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+
 
 
 
@@ -5513,6 +5582,20 @@
         $('#remove_img').val(1);
         $('#profilePreview').attr('src', '{{ asset('uploads/profile/profile.png') }}');
         $('#profile_img').val('');
+    }
+
+    // Remove company signature function
+    function removeCompanySignature() {
+        $('#remove_signature').val(1);
+        $('#companySignaturePreview').attr('src', '{{ asset('assets/imgs/logo/logo1.png') }}');
+        $('#company_signature').val('');
+    }
+
+    // Remove certificate logo function
+    function removeCertificateLogo() {
+        $('#remove_certificate_logo').val(1);
+        $('#certificateLogoPreview').attr('src', '{{ asset('assets/imgs/logo/logo1.png') }}');
+        $('#certificate_logo').val('');
     }
     // function changeStatus(jobId, status){
 

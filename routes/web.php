@@ -112,6 +112,16 @@ Route::post('internship/application/create', [WebsiteController::class, 'createI
 
 Route::get('/my-internship-details/{slug}', [WebsiteController::class, 'my_internship_details'])->name('my-internship-details')->middleware('auth','role.user');
 
+Route::get('/my-internship-certificate/{applicationId}/{type}/download', [WebsiteController::class, 'downloadMyCertificate'])
+    ->middleware('auth', 'role.user')
+    ->where(['applicationId' => '[0-9]+', 'type' => 'company|college'])
+    ->name('my-internship-certificate.download');
+
+Route::get('/my-internship-certificate/{applicationId}/{type}/preview', [WebsiteController::class, 'previewMyCertificate'])
+    ->middleware('auth', 'role.user')
+    ->where(['applicationId' => '[0-9]+', 'type' => 'company|college'])
+    ->name('my-internship-certificate.preview');
+
 
 // Submit internship task (student submission)
 Route::post('internship/task/submit', [WebsiteController::class, 'submitTask'])->name('internship.task.submit')->middleware('auth','role.user');
@@ -747,6 +757,14 @@ Route::group(['middleware' => ['admin.auth'], 'prefix' => 'admin', 'as' => 'admi
     
     Route::get('internship/certificates/export', [InternshipController::class, 'exportCertificates'])->name('internship.certificates.export');
 
+    // Student certificate preview & PDF download (company / college)
+    Route::get('internship/certificate/{applicationId}/{type}/preview', [InternshipController::class, 'previewStudentCertificate'])
+        ->where(['applicationId' => '[0-9]+', 'type' => 'company|college'])
+        ->name('internship.certificate.preview');
+    Route::get('internship/certificate/{applicationId}/{type}/download', [InternshipController::class, 'downloadStudentCertificate'])
+        ->where(['applicationId' => '[0-9]+', 'type' => 'company|college'])
+        ->name('internship.certificate.download');
+
     // Internship Task Management Routes
     Route::post('internship/{id}/tasks/store', [InternshipController::class, 'storeTask'])->name('internship.tasks.store');
     // Website: get/save general instructions via AJAX
@@ -894,6 +912,8 @@ Route::group(['middleware' => ['admin.auth'], 'prefix' => 'admin', 'as' => 'admi
     
     // College Dashboard Routes
     Route::get('college-dashboard', [CollegeDashboardController::class, 'index'])->name('college.dashboard');
+    Route::get('college-settings', [\App\Http\Controllers\College\CollegeSettingsController::class, 'index'])->name('college.settings');
+    Route::post('college-settings/update', [\App\Http\Controllers\College\CollegeSettingsController::class, 'update'])->name('college.settings.update');
     Route::get('college-registration-list', [CollegeDashboardController::class, 'registrationList'])->name('college.registration-list');
     Route::post('college-registration-list/data', [CollegeDashboardController::class, 'getRegistrationData'])->name('college.registration-list.data');
     Route::post('college-staff-dashboard/assigned-students', [CollegeDashboardController::class, 'getAssignedStudentsData'])->name('college.staff-dashboard.assigned-students');

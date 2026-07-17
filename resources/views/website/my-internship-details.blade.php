@@ -778,15 +778,53 @@
                             <h4 style="color: #242a62; font-weight: 700; margin-bottom: 15px;">
                                 <i class="fa fa-graduation-cap"></i> Certificate of Completion
                             </h4>
-                            <p
-                                style="color: #6c757d; font-size: 14px; margin-bottom: 25px; max-width: 600px; margin-left: auto; margin-right: auto;">
-                                Your certificate will be available once you complete all assigned tasks and successfully
-                                finish your internship.
-                                The certificate will be digitally signed and can be downloaded in PDF format.
-                            </p>
+
+                            @if(!empty($certificatesAvailable))
+                                <p style="color: #6c757d; font-size: 14px; margin-bottom: 25px; max-width: 600px; margin-left: auto; margin-right: auto;">
+                                    Congratulations! Your internship certificates are ready. Download your digitally signed certificates below.
+                                </p>
+
+                                <div class="d-flex flex-wrap justify-content-center gap-3" style="margin-bottom: 25px;">
+                                    @if(!empty($companyCertificateAvailable))
+                                        <a href="{{ route('my-internship-certificate.download', ['applicationId' => $application->id, 'type' => 'company']) }}"
+                                           class="btn"
+                                           style="background: #242a62; color: #fff; padding: 12px 28px; border-radius: 25px; font-weight: 700; border: none; font-size: 14px; text-decoration: none;">
+                                            <i class="bx bx-download"></i> Company Certificate
+                                        </a>
+                                    @endif
+
+                                    @if(!empty($collegeCertificateAvailable))
+                                        <a href="{{ route('my-internship-certificate.download', ['applicationId' => $application->id, 'type' => 'college']) }}"
+                                           class="btn"
+                                           style="background: #f26e2c; color: #fff; padding: 12px 28px; border-radius: 25px; font-weight: 700; border: none; font-size: 14px; text-decoration: none;">
+                                            <i class="bx bx-download"></i> College Certificate
+                                        </a>
+                                    @endif
+                                </div>
+                            @else
+                                <p style="color: #6c757d; font-size: 14px; margin-bottom: 25px; max-width: 600px; margin-left: auto; margin-right: auto;">
+                                    Your certificate will be available once you complete all assigned tasks and successfully
+                                    finish your internship.
+                                    The certificate will be digitally signed and can be downloaded in PDF format.
+                                </p>
+
+                                @if($pendingTasks > 0)
+                                <div style="background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 15px; margin-top: 25px; max-width: 600px; margin-left: auto; margin-right: auto;">
+                                    <p style="margin: 0; color: #856404; font-size: 13px;">
+                                        <i class="bx bx-info-circle"></i> <strong>Note:</strong> Complete {{ $pendingTasks }} more {{ $pendingTasks === 1 ? 'task' : 'tasks' }} to unlock your certificate!
+                                    </p>
+                                </div>
+                                @elseif(intval($internship->complete_status ?? 0) !== 1)
+                                <div style="background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 15px; margin-top: 25px; max-width: 600px; margin-left: auto; margin-right: auto;">
+                                    <p style="margin: 0; color: #856404; font-size: 13px;">
+                                        <i class="bx bx-info-circle"></i> <strong>Note:</strong> Your certificates will appear here after company and college complete the internship process.
+                                    </p>
+                                </div>
+                                @endif
+                            @endif
 
                             <!-- Give Review Button -->
-                            <div style="margin-bottom: 25px;">
+                            <div style="margin-top: 25px;">
                                 <button onclick="openReviewModal()" class="btn"
                                     style="background: linear-gradient(135deg, #f26e2c 0%, #ff8c42 100%); color: white; padding: 12px 30px; border-radius: 25px; font-weight: 700; border: none; font-size: 15px; box-shadow: 0 4px 15px rgba(242, 110, 44, 0.3); transition: all 0.3s ease;"
                                     onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(242, 110, 44, 0.4)'"
@@ -795,14 +833,6 @@
                                 </button>
                                 <p style="color: #6c757d; font-size: 12px; margin-top: 10px;">
                                     Share your experience about this internship
-                                </p>
-                            </div>
-
-                            <div
-                                style="background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 15px; margin-top: 25px; max-width: 600px; margin-left: auto; margin-right: auto;">
-                                <p style="margin: 0; color: #856404; font-size: 13px;">
-                                    <i class="bx bx-info-circle"></i> <strong>Note:</strong> Complete 3 more tasks to
-                                    unlock your certificate!
                                 </p>
                             </div>
                         </div>

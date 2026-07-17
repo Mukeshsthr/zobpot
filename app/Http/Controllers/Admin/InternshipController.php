@@ -593,6 +593,10 @@ class InternshipController extends Controller
     {
         if ($request->ajax()) {
             $internshipId = $request->input('internship_id');
+            $internship = Internship::find($internshipId);
+            $internshipType = (int) ($internship->internship_type ?? 0);
+            $companyCompleted = $internship && (int) $internship->company_complete_sts === 1;
+            $collegeCompleted = $internship && (int) $internship->college_complete_sts === 1;
 
             $data = InternshipApplication::with(['user.college.university', 'user.degree'])
                 ->where('internship_id', $internshipId)
@@ -625,10 +629,32 @@ class InternshipController extends Controller
                 ->addColumn('enrollment_date', function ($row) {
                     return $row->applied_on ? $row->applied_on->format('d M Y') : 'N/A';
                 })
-                ->addColumn('action', function ($row) {
+                ->addColumn('action', function ($row) use ($internshipType, $companyCompleted, $collegeCompleted) {
                     $userId = $row->user ? $row->user->id : null;
                     $url = $userId ? url('admin/candidate-profile/' . $userId) : '#';
-                    return '<a href="' . $url . '" class="btn btn-sm btn-info">View</a>';
+                    $buttons = '<div class="d-flex flex-wrap gap-1">'
+                        . '<a href="' . $url . '" class="btn btn-sm btn-info">View</a>';
+
+                    if ($companyCompleted) {
+                        $companyUrl = route('admin.internship.certificate.preview', [
+                            'applicationId' => $row->id,
+                            'type' => 'company',
+                        ]);
+                        $buttons .= '<a href="' . $companyUrl . '" class="btn btn-sm btn-success" target="_blank" title="Company Certificate">'
+                            . '<i class="bx bx-certification"></i> Company Certificate</a>';
+                    }
+
+                    if ($collegeCompleted && $internshipType === 1) {
+                        $collegeUrl = route('admin.internship.certificate.preview', [
+                            'applicationId' => $row->id,
+                            'type' => 'college',
+                        ]);
+                        $buttons .= '<a href="' . $collegeUrl . '" class="btn btn-sm btn-warning" target="_blank" title="College Certificate">'
+                            . '<i class="bx bx-certification"></i> College Certificate</a>';
+                    }
+
+                    $buttons .= '</div>';
+                    return $buttons;
                 })
                 ->rawColumns(['action'])
                 ->make(true);
@@ -1912,6 +1938,467 @@ class InternshipController extends Controller
         }
     }
 
+    /**
+     * Build shared certificate payload for a student application.
+     *
+     * @param  int  $applicationId
+     * @param  string  $type  company|college
+     * @return array
+     */
+    protected function buildCertificateData(int $applicationId, string $type): array
+    {
+        $type = strtolower($type);
+        if (!in_array($type, ['company', 'college'], true)) {
+            abort(404, 'Invalid certificate type.');
+        }
+
+        $application = InternshipApplication::with([
+            'user.college.university',
+            'user.degree',
+            'internship.company',
+        ])->findOrFail($applicationId);
+
+        $internship = $application->internship;
+        if (!$internship) {
+            abort(404, 'Internship not found.');
+        }
+
+        $internshipType = (int) ($internship->internship_type ?? 0);
+
+        if ($type === 'college' && $internshipType !== 1) {
+            abort(403, 'College certificate is only available for college-associated internships.');
+        }
+
+        if ($type === 'company' && (int) $internship->company_complete_sts !== 1) {
+            abort(403, 'Company certificate is available only after the company side completes the internship.');
+        }
+
+        if ($type === 'college' && (int) $internship->college_complete_sts !== 1) {
+            abort(403, 'College certificate is available only after the college side completes the internship.');
+        }
+
+        $this->authorizeCertificateAccess($application, $type);
+
+        $student = $application->user;
+        $company = $internship->company;
+
+        // Prefer enrollment college/degree snapshot, fall back to user profile
+        $college = null;
+        if (!empty($application->college_id)) {
+            $college = College::with('university')->find($application->college_id);
+        }
+        if (!$college && $student && $student->college) {
+            $college = $student->college;
+            if (!$college->relationLoaded('university')) {
+                $college->load('university');
+            }
+        }
+
+        $degree = null;
+        if (!empty($application->degree_id)) {
+            $degree = \App\Models\Degree::find($application->degree_id);
+        }
+        if (!$degree && $student && $student->degree) {
+            $degree = $student->degree;
+        }
+
+        $university = $college && $college->university ? $college->university : null;
+        $setting = \App\Models\Setting::first();
+
+        $prefix = $type === 'company' ? 'ZP-COMP' : 'ZP-COLL';
+        $certificateNo = sprintf('%s-%s-%s', $prefix, $internship->id, $application->id);
+
+        $modeLabel = 'N/A';
+        if (!empty($internship->mode)) {
+            $modeMap = [1 => 'Online', 2 => 'Offline', 3 => 'Hybrid'];
+            $rawMode = $internship->mode;
+            $modeLabel = $modeMap[(int) $rawMode] ?? ucfirst((string) $rawMode);
+        }
+
+        $startDate = $internship->start_date ? $internship->start_date->format('d M Y') : 'N/A';
+        $endDate = $internship->end_date ? $internship->end_date->format('d M Y') : 'N/A';
+        $issueDate = now()->format('d F Y');
+
+        $durationText = $internship->duration ?: 'N/A';
+        if ($internship->start_date && $internship->end_date) {
+            $durationText .= ' (' . $startDate . ' – ' . $endDate . ')';
+        }
+
+        // Logo absolute paths for Dompdf + public URLs for browser preview
+        $platformLogoPath = null;
+        $platformLogoUrl = asset('assets/imgs/logo/logo1.png');
+        $defaultPlatformRel = 'assets/imgs/logo/logo1.png';
+        if (file_exists(public_path($defaultPlatformRel))) {
+            $platformLogoPath = public_path($defaultPlatformRel);
+        }
+        if ($setting && !empty($setting->header_logo)) {
+            $rel = 'uploads/logo_img/' . $setting->header_logo;
+            if (file_exists(public_path($rel))) {
+                $platformLogoPath = public_path($rel);
+                $platformLogoUrl = asset($rel);
+            }
+        }
+
+        $companyLogoPath = null;
+        $companyLogoUrl = null;
+        $companyLogoField = $company->certificate_logo ?? $company->profile_img ?? null;
+        if ($company && !empty($companyLogoField)) {
+            $rel = 'uploads/profile/' . $companyLogoField;
+            if (file_exists(public_path($rel))) {
+                $companyLogoPath = public_path($rel);
+                $companyLogoUrl = asset($rel);
+            }
+        }
+
+        $collegeLogoPath = null;
+        $collegeLogoUrl = null;
+        if ($college) {
+            if (!empty($college->certificate_logo)) {
+                $rel = 'uploads/college/' . $college->certificate_logo;
+                if (file_exists(public_path($rel))) {
+                    $collegeLogoPath = public_path($rel);
+                    $collegeLogoUrl = asset($rel);
+                }
+            }
+            if (!$collegeLogoPath && !empty($college->logo)) {
+                $rel = ltrim($college->logo, '/');
+                if (file_exists(public_path($rel))) {
+                    $collegeLogoPath = public_path($rel);
+                    $collegeLogoUrl = asset($rel);
+                }
+            }
+        }
+
+        // College authorized signatory signature
+        $collegeSignaturePath = null;
+        $collegeSignatureUrl = null;
+        if ($college && !empty($college->college_signature)) {
+            $rel = 'uploads/college/' . $college->college_signature;
+            if (file_exists(public_path($rel))) {
+                $collegeSignaturePath = public_path($rel);
+                $collegeSignatureUrl = asset($rel);
+            }
+        }
+
+        // Director signature
+        $directorSignaturePath = null;
+        $directorSignatureUrl = null;
+        if ($setting && !empty($setting->director_signature)) {
+            $rel = 'uploads/logo_img/' . $setting->director_signature;
+            if (file_exists(public_path($rel))) {
+                $directorSignaturePath = public_path($rel);
+                $directorSignatureUrl = asset($rel);
+            }
+        }
+
+        // Round seal
+        $roundSealPath = null;
+        $roundSealUrl = null;
+        if ($setting && !empty($setting->round_seal)) {
+            $rel = 'uploads/logo_img/' . $setting->round_seal;
+            if (file_exists(public_path($rel))) {
+                $roundSealPath = public_path($rel);
+                $roundSealUrl = asset($rel);
+            }
+        }
+
+        // Company signatory signature
+        $companySignaturePath = null;
+        $companySignatureUrl = null;
+        if ($company && !empty($company->company_signature)) {
+            $rel = 'uploads/profile/' . $company->company_signature;
+            if (file_exists(public_path($rel))) {
+                $companySignaturePath = public_path($rel);
+                $companySignatureUrl = asset($rel);
+            }
+        }
+
+        $issuerName = $type === 'company'
+            ? ($company->name ?? 'Company')
+            : ($college->college_name ?? 'College');
+
+        $issuedByLabel = $type === 'company' ? 'Industry / Company' : 'College';
+
+        $isCollegeLogin = Auth::guard('college')->check() || Auth::guard('college_staff')->check();
+        $isStudentOwner = Auth::check()
+            && optional(Auth::user())->role === 'User'
+            && (int) $application->user_id === (int) Auth::id();
+
+        if ($isStudentOwner && !empty($internship->slug)) {
+            $backUrl = route('my-internship-details', $internship->slug) . '#certificate';
+        } elseif ($isCollegeLogin) {
+            $backUrl = route('admin.college-internship.view', $internship->id) . '#ci-students';
+        } else {
+            $backUrl = url('admin/internship/view/' . $internship->id) . '#students';
+        }
+
+        return [
+            'type' => $type,
+            'certificate_no' => $certificateNo,
+            'issue_date' => $issueDate,
+            'student_name' => $student->name ?? 'N/A',
+            'student_email' => $student->email ?? null,
+            'degree_name' => $degree->degree_name ?? null,
+            'semester' => $student->semester ?? null,
+            'college_name' => $college->college_name ?? 'N/A',
+            'university_name' => $university->university_name ?? 'N/A',
+            'internship_title' => $internship->internship_title ?? 'N/A',
+            'company_name' => $company->name ?? 'N/A',
+            'duration' => $internship->duration ?: 'N/A',
+            'duration_text' => $durationText,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'mode' => $modeLabel,
+            'location' => $internship->location ?: 'N/A',
+            'total_weeks' => $internship->total_weeks,
+            'total_hours' => $internship->total_hours,
+            'issuer_name' => $issuerName,
+            'issued_by_label' => $issuedByLabel,
+            'platform_name' => $setting->web_title ?? 'ZobPot',
+            'platform_logo_url' => $platformLogoUrl,
+            'platform_logo_path' => $platformLogoPath,
+            'platform_logo_src' => $this->toDompdfImageSrc($platformLogoPath),
+            'company_logo_url' => $companyLogoUrl,
+            'company_logo_path' => $companyLogoPath,
+            'company_logo_src' => $this->toDompdfImageSrc($companyLogoPath),
+            'college_logo_url' => $collegeLogoUrl,
+            'college_logo_path' => $collegeLogoPath,
+            'college_logo_src' => $this->toDompdfImageSrc($collegeLogoPath),
+            'college_signature_url' => $collegeSignatureUrl,
+            'college_signature_path' => $collegeSignaturePath,
+            'college_signature_src' => $this->toDompdfImageSrc($collegeSignaturePath),
+            'director_signature_url' => $directorSignatureUrl,
+            'director_signature_path' => $directorSignaturePath,
+            'director_signature_src' => $this->toDompdfImageSrc($directorSignaturePath),
+            'round_seal_url' => $roundSealUrl,
+            'round_seal_path' => $roundSealPath,
+            'round_seal_src' => $this->toDompdfImageSrc($roundSealPath),
+            'company_signature_url' => $companySignatureUrl,
+            'company_signature_path' => $companySignaturePath,
+            'company_signature_src' => $this->toDompdfImageSrc($companySignaturePath),
+            'application' => $application,
+            'internship' => $internship,
+            'download_url' => route('admin.internship.certificate.download', [
+                'applicationId' => $application->id,
+                'type' => $type,
+            ]),
+            'preview_url' => route('admin.internship.certificate.preview', [
+                'applicationId' => $application->id,
+                'type' => $type,
+            ]),
+            'back_url' => $backUrl,
+            'is_college_login' => $isCollegeLogin,
+        ];
+    }
+
+    /**
+     * Restrict certificate access for college login accounts.
+     */
+    protected function authorizeCertificateAccess(InternshipApplication $application, string $type): void
+    {
+        $isCollegeLogin = Auth::guard('college')->check() || Auth::guard('college_staff')->check();
+        if ($isCollegeLogin) {
+            if ($type !== 'college') {
+                abort(403, 'College accounts can only access college certificates.');
+            }
+
+            $loggedCollegeId = Auth::guard('college')->check()
+                ? (int) Auth::guard('college')->id()
+                : (int) (Auth::guard('college_staff')->user()->college_id ?? 0);
+
+            $studentCollegeId = (int) ($application->college_id ?? optional($application->user)->college_id ?? 0);
+
+            if (!$loggedCollegeId || $studentCollegeId !== $loggedCollegeId) {
+                abort(403, 'You are not authorized to view this certificate.');
+            }
+
+            if (Auth::guard('college_staff')->check()) {
+                $staffId = (int) Auth::guard('college_staff')->id();
+                if ((int) ($application->assigned_staff_id ?? 0) !== $staffId) {
+                    abort(403, 'This certificate is not assigned to you.');
+                }
+            }
+
+            return;
+        }
+
+        $user = Auth::user();
+        if ($user && $user->role === 'User') {
+            if ((int) $application->user_id !== (int) $user->id) {
+                abort(403, 'You are not authorized to view this certificate.');
+            }
+
+            return;
+        }
+
+        if (!Auth::check()) {
+            abort(403, 'Unauthorized access.');
+        }
+    }
+
+    /**
+     * Convert a local image file to a base64 data-URI for Dompdf.
+     * Avoids file:// path issues (spaces, Windows paths) that cause "Image type unknown".
+     */
+    protected function toDompdfImageSrc(?string $absolutePath, int $maxWidth = 400): ?string
+    {
+        if (empty($absolutePath) || !is_file($absolutePath) || !is_readable($absolutePath)) {
+            return null;
+        }
+
+        $ext = strtolower(pathinfo($absolutePath, PATHINFO_EXTENSION));
+        $mimeMap = [
+            'png' => 'image/png',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            'bmp' => 'image/bmp',
+        ];
+
+        $mime = $mimeMap[$ext] ?? null;
+        if (!$mime && function_exists('mime_content_type')) {
+            $detected = @mime_content_type($absolutePath);
+            if (is_string($detected) && str_starts_with($detected, 'image/')) {
+                $mime = $detected;
+            }
+        }
+        $mime = $mime ?: 'image/png';
+        if ($mime === 'image/jpg') {
+            $mime = 'image/jpeg';
+        }
+
+        // Prefer GD resize/normalize so Dompdf always gets a safe PNG/JPEG
+        if (extension_loaded('gd')) {
+            $normalized = $this->normalizeImageForDompdf($absolutePath, $mime, $maxWidth);
+            if ($normalized !== null) {
+                return $normalized;
+            }
+        }
+
+        $contents = @file_get_contents($absolutePath);
+        if ($contents === false || $contents === '') {
+            return null;
+        }
+
+        $dompdfSafe = ['image/png', 'image/jpeg', 'image/gif'];
+        if (!in_array(strtolower($mime), $dompdfSafe, true)) {
+            return null;
+        }
+
+        return 'data:' . $mime . ';base64,' . base64_encode($contents);
+    }
+
+    /**
+     * Resize/convert an image to a Dompdf-safe base64 data URI.
+     */
+    protected function normalizeImageForDompdf(string $absolutePath, string $mime, int $maxWidth): ?string
+    {
+        $raw = @file_get_contents($absolutePath);
+        if ($raw === false) {
+            return null;
+        }
+
+        $image = @imagecreatefromstring($raw);
+        if (!$image) {
+            return null;
+        }
+
+        $width = imagesx($image);
+        $height = imagesy($image);
+        if ($width < 1 || $height < 1) {
+            imagedestroy($image);
+            return null;
+        }
+
+        if ($width > $maxWidth) {
+            $newWidth = $maxWidth;
+            $newHeight = (int) max(1, round($height * ($maxWidth / $width)));
+            $resized = imagecreatetruecolor($newWidth, $newHeight);
+            imagealphablending($resized, false);
+            imagesavealpha($resized, true);
+            $transparent = imagecolorallocatealpha($resized, 0, 0, 0, 127);
+            imagefilledrectangle($resized, 0, 0, $newWidth, $newHeight, $transparent);
+            imagecopyresampled($resized, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
+            imagedestroy($image);
+            $image = $resized;
+        } else {
+            imagesavealpha($image, true);
+        }
+
+        // Keep JPEG as JPEG for photos; everything else as PNG (supports transparency)
+        $outMime = (strtolower($mime) === 'image/jpeg') ? 'image/jpeg' : 'image/png';
+        ob_start();
+        if ($outMime === 'image/jpeg') {
+            $bg = imagecreatetruecolor(imagesx($image), imagesy($image));
+            $white = imagecolorallocate($bg, 255, 255, 255);
+            imagefilledrectangle($bg, 0, 0, imagesx($image), imagesy($image), $white);
+            imagecopy($bg, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
+            imagejpeg($bg, null, 85);
+            imagedestroy($bg);
+        } else {
+            imagepng($image, null, 6);
+        }
+        $binary = ob_get_clean();
+        imagedestroy($image);
+
+        if ($binary === false || $binary === '') {
+            return null;
+        }
+
+        return 'data:' . $outMime . ';base64,' . base64_encode($binary);
+    }
+
+    /**
+     * Preview company/college certificate in browser.
+     */
+    public function previewStudentCertificate($applicationId, $type)
+    {
+        $data = $this->buildCertificateData((int) $applicationId, $type);
+        $this->logActivity('Previewed ' . $type . ' certificate for application ID: ' . $applicationId);
+
+        return view('admin.internship.certificate-preview', $data);
+    }
+
+    /**
+     * Download company/college certificate as PDF.
+     */
+    public function downloadStudentCertificate($applicationId, $type)
+    {
+        $data = $this->buildCertificateData((int) $applicationId, $type);
+        $fileName = strtoupper($type) . '_Certificate_' . preg_replace('/[^A-Za-z0-9_\-]/', '_', $data['student_name']) . '_' . $data['certificate_no'] . '.pdf';
+
+        $this->logActivity('Downloaded ' . $type . ' certificate for application ID: ' . $applicationId);
+
+        if (class_exists('\Dompdf\Dompdf')) {
+            // Same certificate-body HTML as Admin Preview (forPdf images = base64)
+            $html = view('admin.internship.certificate-pdf', $data)->render();
+
+            $options = new \Dompdf\Options();
+            $options->set('isRemoteEnabled', true);
+            $options->set('isHtml5ParserEnabled', true);
+            $options->set('isFontSubsettingEnabled', true);
+            $options->set('defaultFont', 'DejaVu Serif');
+            $options->setChroot(public_path());
+
+            $dompdf = new \Dompdf\Dompdf($options);
+            $dompdf->loadHtml($html, 'UTF-8');
+            $dompdf->setPaper('A4', 'landscape');
+            $dompdf->setBasePath(public_path());
+            $dompdf->render();
+            $output = $dompdf->output();
+
+            return response()->streamDownload(function () use ($output) {
+                echo $output;
+            }, $fileName, [
+                'Content-Type' => 'application/pdf',
+            ]);
+        }
+
+        // Fallback: printable HTML
+        return view('admin.internship.certificate-pdf', $data);
+    }
+
     // ==================== INTERNSHIP COMPLETION / GRADING ====================
 
     /**
@@ -2824,7 +3311,7 @@ class InternshipController extends Controller
             abort_unless($submitted, 403, 'College marks not yet submitted for this internship.');
         }
 
-        $internship = Internship::where('id', $id)
+        $internship = Internship::where('id', $id)  
             ->where('company_complete_sts', 1)
             ->where('approve_status', 1)
             ->whereIn('internship_type', [1, 2])

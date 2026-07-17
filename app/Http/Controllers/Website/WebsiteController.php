@@ -763,14 +763,18 @@ class WebsiteController extends Controller
         }
 
         // Optional: ensure the user applied to this internship. Remove if not desired.
-        $applied = DB::table('tbl_internship_application')
-            ->where('internship_id', $internship->id)
+        $application = InternshipApplication::where('internship_id', $internship->id)
             ->where('user_id', optional($user)->id)
-            ->exists();
+            ->first();
 
-        if (!$applied) {
+        if (!$application) {
             return redirect()->route('candidate-profile')->with('error', 'You have not applied to this internship');
         }
+
+        $companyCertificateAvailable = (int) ($internship->company_complete_sts ?? 0) === 1;
+        $collegeCertificateAvailable = (int) ($internship->internship_type ?? 0) === 1
+            && (int) ($internship->college_complete_sts ?? 0) === 1;
+        $certificatesAvailable = $companyCertificateAvailable || $collegeCertificateAvailable;
 
         // Prepare formatted dates
         $startDateFormatted = $internship->start_date ? Carbon::parse($internship->start_date)->format('d F Y') : null;
@@ -785,7 +789,59 @@ class WebsiteController extends Controller
                 ->first();
         }
 
-        return view('website.my-internship-details', compact('internship', 'startDateFormatted', 'endDateFormatted', 'userReview'));
+        return view('website.my-internship-details', compact(
+            'internship',
+            'startDateFormatted',
+            'endDateFormatted',
+            'userReview',
+            'application',
+            'companyCertificateAvailable',
+            'collegeCertificateAvailable',
+            'certificatesAvailable'
+        ));
+    }
+
+    /**
+     * Student: preview own internship certificate (same design as admin panel).
+     */
+    public function previewMyCertificate($applicationId, $type)
+    {
+        $this->ensureStudentOwnsCertificateApplication((int) $applicationId);
+
+        return app(\App\Http\Controllers\Admin\InternshipController::class)
+            ->previewStudentCertificate($applicationId, $type);
+    }
+
+    /**
+     * Student: download own internship certificate PDF.
+     */
+    public function downloadMyCertificate($applicationId, $type)
+    {
+        $this->ensureStudentOwnsCertificateApplication((int) $applicationId);
+
+        return app(\App\Http\Controllers\Admin\InternshipController::class)
+            ->downloadStudentCertificate($applicationId, $type);
+    }
+
+    /**
+     * Ensure the logged-in student owns the internship application.
+     */
+    private function ensureStudentOwnsCertificateApplication(int $applicationId): InternshipApplication
+    {
+        $user = Auth::user();
+        if (!$user) {
+            abort(403, 'Unauthorized access.');
+        }
+
+        $application = InternshipApplication::where('id', $applicationId)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (!$application) {
+            abort(403, 'You are not authorized to access this certificate.');
+        }
+
+        return $application;
     }
 
 

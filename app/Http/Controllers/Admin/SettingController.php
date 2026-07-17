@@ -82,6 +82,8 @@ class SettingController extends Controller
             $favicon_name = $setting->favicon;
             $header_logo_name = $setting->header_logo;
             $footer_logo_name = $setting->footer_logo;
+            $director_signature_name = $setting->director_signature;
+            $round_seal_name = $setting->round_seal;
 
             // ✅ Handle file upload
             if ($request->hasFile('favicon_img_upload')) {
@@ -148,6 +150,38 @@ class SettingController extends Controller
                 Image::make($image->getRealPath())->save($uploadPath . '/' . $footer_logo_name, 100);
             }
 
+            // Director Signature upload
+            if ($request->hasFile('director_signature_upload')) {
+                $oldFile = public_path('uploads/logo_img/' . $director_signature_name);
+                if ($director_signature_name && file_exists($oldFile)) {
+                    unlink($oldFile);
+                }
+                $image = $request->file('director_signature_upload');
+                $ext = $image->getClientOriginalExtension();
+                $director_signature_name = time() . '_' . uniqid() . '.' . $ext;
+                $uploadPath = public_path('uploads/logo_img');
+                if (!file_exists($uploadPath)) {
+                    mkdir($uploadPath, 0775, true);
+                }
+                Image::make($image->getRealPath())->save($uploadPath . '/' . $director_signature_name, 100);
+            }
+
+            // Round Seal upload
+            if ($request->hasFile('round_seal_upload')) {
+                $oldFile = public_path('uploads/logo_img/' . $round_seal_name);
+                if ($round_seal_name && file_exists($oldFile)) {
+                    unlink($oldFile);
+                }
+                $image = $request->file('round_seal_upload');
+                $ext = $image->getClientOriginalExtension();
+                $round_seal_name = time() . '_' . uniqid() . '.' . $ext;
+                $uploadPath = public_path('uploads/logo_img');
+                if (!file_exists($uploadPath)) {
+                    mkdir($uploadPath, 0775, true);
+                }
+                Image::make($image->getRealPath())->save($uploadPath . '/' . $round_seal_name, 100);
+            }
+
 
             $setting->update([
                 'web_title'       => $request->input('website_title'),
@@ -165,6 +199,8 @@ class SettingController extends Controller
                 'header_logo' => $header_logo_name,
                 'footer_logo' => $footer_logo_name,
                 'favicon' => $favicon_name,
+                'director_signature' => $director_signature_name,
+                'round_seal' => $round_seal_name,
                 'ShowCompanyDetails' => $request->has('ShowCompanyDetails') ? 1 : 0,
             ]);
 

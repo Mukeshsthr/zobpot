@@ -28,6 +28,8 @@ class College extends Model implements AuthenticatableContract
         'state',
         'pincode',
         'logo',
+        'certificate_logo',
+        'college_signature',
         'status',
         'reject_reason',
         'password',

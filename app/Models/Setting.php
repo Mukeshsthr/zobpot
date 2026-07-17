@@ -22,6 +22,8 @@ class Setting extends Model
         'header_logo',
         'footer_logo',
         'favicon',
+        'director_signature',
+        'round_seal',
         'contact_1',
         'contact_2',
         'email_1',

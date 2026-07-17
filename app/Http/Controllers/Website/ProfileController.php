@@ -320,6 +320,8 @@ class ProfileController extends Controller
             'zipcode' => 'required',
             'address' => 'required',
             'profile_img' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
+            'company_signature' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
+            'certificate_logo' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
         ];
 
         $validator = Validator::make($request->all(), $rules);
@@ -483,6 +485,54 @@ class ProfileController extends Controller
                     unlink(public_path('uploads/profile/' . $user->profile_img));
                 }
                 $user->profile_img = null;
+            }
+
+            // ✅ Handle company signature upload
+            if ($request->hasFile('company_signature')) {
+                $image = $request->file('company_signature');
+                $ext = $image->getClientOriginalExtension();
+                $sigName = time() . '_' . uniqid() . '.' . $ext;
+                $uploadPath = public_path('uploads/profile');
+                if (!file_exists($uploadPath)) {
+                    mkdir($uploadPath, 0775, true);
+                }
+                Image::make($image->getRealPath())->save($uploadPath . '/' . $sigName, 100);
+                if (!empty($user->company_signature) && file_exists($uploadPath . '/' . $user->company_signature)) {
+                    unlink($uploadPath . '/' . $user->company_signature);
+                }
+                $user->company_signature = $sigName;
+            }
+
+            // ✅ Handle signature removal
+            if ($request->remove_signature == 1 && $user->company_signature) {
+                if (file_exists(public_path('uploads/profile/' . $user->company_signature))) {
+                    unlink(public_path('uploads/profile/' . $user->company_signature));
+                }
+                $user->company_signature = null;
+            }
+
+            // ✅ Handle certificate logo upload
+            if ($request->hasFile('certificate_logo')) {
+                $image = $request->file('certificate_logo');
+                $ext = $image->getClientOriginalExtension();
+                $logoName = time() . '_' . uniqid() . '.' . $ext;
+                $uploadPath = public_path('uploads/profile');
+                if (!file_exists($uploadPath)) {
+                    mkdir($uploadPath, 0775, true);
+                }
+                Image::make($image->getRealPath())->save($uploadPath . '/' . $logoName, 100);
+                if (!empty($user->certificate_logo) && file_exists($uploadPath . '/' . $user->certificate_logo)) {
+                    unlink($uploadPath . '/' . $user->certificate_logo);
+                }
+                $user->certificate_logo = $logoName;
+            }
+
+            // ✅ Handle certificate logo removal
+            if ($request->remove_certificate_logo == 1 && $user->certificate_logo) {
+                if (file_exists(public_path('uploads/profile/' . $user->certificate_logo))) {
+                    unlink(public_path('uploads/profile/' . $user->certificate_logo));
+                }
+                $user->certificate_logo = null;
             }
 
             $user->save();

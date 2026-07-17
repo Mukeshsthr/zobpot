@@ -161,6 +161,29 @@
                                 name="footer_logo_img_upload" onchange="image_show(0,this, 'FooterLogoImgsrc')">
                         </div>
 
+                        <div class="col-lg-4">
+                            <label class="form-label">Director Signature <b>(PNG, recommended 200x60)</b></label>
+                            <div class="image-upload-box"
+                                onclick="document.getElementById('director_signature_upload').click();">
+                                <img id="DirectorSignatureSrc"
+                                    src="{{ $Setting->director_signature ? asset('uploads/logo_img/' . $Setting->director_signature) : asset('admin-assets/img/image-upload.png') }}"
+                                    style="max-width: 60%; max-height: 80px;" alt="">
+                            </div>
+                            <input type="file" style="visibility: hidden" id="director_signature_upload"
+                                name="director_signature_upload" onchange="image_show(0,this, 'DirectorSignatureSrc')">
+                        </div>
+
+                        <div class="col-lg-4">
+                            <label class="form-label">Round Seal <b>(PNG, recommended 150x150)</b></label>
+                            <div class="image-upload-box"
+                                onclick="document.getElementById('round_seal_upload').click();">
+                                <img id="RoundSealSrc"
+                                    src="{{ $Setting->round_seal ? asset('uploads/logo_img/' . $Setting->round_seal) : asset('admin-assets/img/image-upload.png') }}"
+                                    style="max-width: 60%; max-height: 80px;" alt="">
+                            </div>
+                            <input type="file" style="visibility: hidden" id="round_seal_upload"
+                                name="round_seal_upload" onchange="image_show(0,this, 'RoundSealSrc')">
+                        </div>
 
                         <div class="col-lg-12 my-3">
                             <div class="form-check form-switch mb-2">
